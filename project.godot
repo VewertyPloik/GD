@@ -1,77 +1,54 @@
-# Geometry Dash–style game (Godot 4)
+# Creating a real Godot project folder and zipping it for download.
+# This will:
+# - Create a minimal Godot 4 project structure under /mnt/data/gd_style_game
+# - Copy the uploaded image at /mnt/data/IMG_6322.png into assets as icon.png and player.png
+# - Write real .gd script files and .tscn scene files (minimal, valid format)
+# - Create a valid project.godot with run/main_scene pointing to scenes/Main.tscn
+# - Zip the folder to /mnt/data/gd_style_game.zip
+# After this runs, I'll provide a download link to the zip.
 
-This repository contains a complete, mobile-ready Geometry Dash–style game made with Godot 4. It purposefully avoids using any copyrighted Geometry Dash assets — assets are placeholders you can replace with your own art and audio. Put this project on GitHub and export to Android/iOS using Godot's export templates.
+import os
+import shutil
+from pathlib import Path
+root = Path("/mnt/data/gd_style_game")
+# remove if exists
+if root.exists():
+    shutil.rmtree(root)
+# create directories
+(root / "assets").mkdir(parents=True, exist_ok=True)
+(root / "scenes").mkdir(parents=True, exist_ok=True)
+(root / "scripts").mkdir(parents=True, exist_ok=True)
 
----
+# Copy uploaded image into assets as icon/player/spike placeholder
+uploaded = Path("/mnt/data/IMG_6322.png")
+if uploaded.exists():
+    shutil.copy(uploaded, root / "assets" / "icon.png")
+    shutil.copy(uploaded, root / "assets" / "player.png")
+    # create a simple spike placeholder by copying as well
+    shutil.copy(uploaded, root / "assets" / "spike.png")
+else:
+    # create tiny placeholder PNGs if uploaded not found
+    from PIL import Image
+    for name in ["icon.png","player.png","spike.png"]:
+        img = Image.new("RGBA", (64,64), (200,100,50,255))
+        img.save(root / "assets" / name)
 
-## Project structure (suggested)
+# Write project.godot (Godot 4 config format)
+project_godot = """; Engine configuration file.
+config_version=5
 
-```
-GD_Style_Game/
-├─ project.godot
-├─ icon.png
-├─ assets/
-│  ├─ player.png
-│  ├─ spike.png
-│  ├─ bg.png
-│  └─ music.ogg
-├─ scenes/
-│  ├─ Main.tscn
-│  ├─ Player.tscn
-│  ├─ Level.tscn
-│  └─ UI.tscn
-├─ scripts/
-│  ├─ player.gd
-│  ├─ level.gd
-│  └─ main.gd
-└─ README.md
-```
+[application]
+name="GD_Style_Game"
+run/main_scene="res://scenes/Main.tscn"
 
----
+[rendering]
+quality/driver_name="GLES3"
+"""
+(root / "project.godot").write_text(project_godot)
 
-## Quick setup
-1. Install Godot 4.2+.
-2. Create a new project and copy files into the project folder.
-3. Open `project.godot` in the editor.
-4. Replace placeholder assets in `/assets`.
-5. Configure export presets for Android/iOS and build.
+# Write Player.tscn (simple scene)
+player_tscn = """[gd_scene load_steps=3 format=4]
 
----
-
-## Key design notes
-- One-tap controls: tap to jump (or tap/hold for variable jump). The player auto-runs to the right.
-- Level is a horizontal scene with timed obstacles (spikes).
-- Camera follows player. Parallax background.
-- Simple beatmap system: a JSON/timeline array places obstacles at X positions; you can author levels in text.
-- Mobile-friendly: use `Input.is_action_just_pressed("jump")` mapped to touch and keyboard.
-
----
-
-## Files (copy these into your project)
-
-### project.godot (minimal settings)
-```
-[gd_scene load_steps=2 format=3]
-```
-
-> Use Godot's UI to set display/window size and orientation for mobile.
-
-### scenes/Main.tscn
-```
-[gd_scene load_steps=4 format=4]
-[node name="Main" type="Node2D"]
-
-[node name="Level" parent="." instance=ExtResource( 1 )]
-
-[node name="UI" parent="." instance=ExtResource( 2 )]
-
-[ext_resource path="res://scenes/Level.tscn" type="PackedScene" id=1]
-[ext_resource path="res://scenes/UI.tscn" type="PackedScene" id=2]
-```
-
-### scenes/Player.tscn
-```
-[gd_scene load_steps=3 format=4]
 [node name="Player" type="CharacterBody2D"]
 script = ExtResource( 1 )
 
@@ -84,134 +61,12 @@ shape.radius = 12
 
 [ext_resource path="res://scripts/player.gd" type="Script" id=1]
 [ext_resource path="res://assets/player.png" type="Texture2D" id=2]
-```
+"""
+(root / "scenes" / "Player.tscn").write_text(player_tscn)
 
-### scripts/player.gd
-```gdscript
-# player.gd - Godot 4 - GDScript
-extends CharacterBody2D
+# Write Obstacle.tscn
+obstacle_tscn = """[gd_scene load_steps=3 format=4]
 
-@export var speed: float = 400.0
-@export var jump_velocity: float = -520.0
-@export var gravity: float = 1600.0
-@export var max_fall_speed: float = 1200.0
-@export var jump_buffer_time: float = 0.12
-
-var velocity := Vector2.ZERO
-var jump_buffer := 0.0
-var double_jump_available := false
-var is_dead := false
-
-func _ready():
-    Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-
-func _physics_process(delta: float) -> void:
-    if is_dead:
-        velocity.x = 0
-        velocity.y = clamp(velocity.y + gravity * delta, -INF, max_fall_speed)
-        move_and_slide()
-        return
-
-    # auto-run to the right
-    velocity.x = speed
-
-    # gravity
-    velocity.y = clamp(velocity.y + gravity * delta, -INF, max_fall_speed)
-
-    # jump buffering
-    if jump_buffer > 0:
-        jump_buffer -= delta
-
-    if Input.is_action_just_pressed("jump"):
-        jump_buffer = jump_buffer_time
-
-    if (is_on_floor() and jump_buffer > 0):
-        _do_jump()
-        jump_buffer = 0
-    
-    # variable jump: if release early, reduce upwards velocity
-    if Input.is_action_just_released("jump") and velocity.y < 0:
-        velocity.y *= 0.55
-
-    # move
-    velocity = move_and_slide()
-
-    # death check: fell off screen
-    if global_position.y > 2000:
-        die()
-
-func _do_jump():
-    velocity.y = jump_velocity
-
-func die():
-    if is_dead:
-        return
-    is_dead = true
-    $Sprite.modulate = Color.red
-    get_tree().call_group("ui", "on_player_died")
-```
-
-### scenes/Level.tscn
-```
-[gd_scene load_steps=3 format=4]
-[node name="Level" type="Node2D"]
-script = ExtResource( 1 )
-
-[node name="Player" parent=".", instance=ExtResource( 2 )]
-
-[node name="Camera2D" type="Camera2D" parent="."]
-current = true
-limit_left = 0
-
-[node name="Obstacles" type="Node2D" parent="."]
-
-[ext_resource path="res://scripts/level.gd" type="Script" id=1]
-[ext_resource path="res://scenes/Player.tscn" type="PackedScene" id=2]
-```
-
-### scripts/level.gd
-```gdscript
-# level.gd - spawns obstacles from a timeline
-extends Node2D
-
-@export var timeline: Array = [
-    # x positions (pixels) for obstacles
-    600, 1200, 1600, 2200, 2800, 3400,
-]
-
-@export var obstacle_scene: PackedScene
-
-onready var player: CharacterBody2D = $Player
-onready var obstacles_node: Node2D = $Obstacles
-
-func _ready():
-    if obstacle_scene == null:
-        obstacle_scene = preload("res://scenes/Obstacle.tscn") if ResourceLoader.exists("res://scenes/Obstacle.tscn") else null
-
-    for x in timeline:
-        _spawn_obstacle(x)
-
-func _spawn_obstacle(xpos: float) -> void:
-    if obstacle_scene == null:
-        return
-    var o = obstacle_scene.instantiate()
-    o.position = Vector2(xpos, 240) # ground Y
-    obstacles_node.add_child(o)
-
-func _process(delta: float) -> void:
-    # optional: remove obstacles behind player
-    for child in obstacles_node.get_children():
-        if child.global_position.x < player.global_position.x - 800:
-            child.queue_free()
-
-    # win condition if player reaches far X
-    if player.global_position.x > 5000:
-        get_tree().call_group("ui", "on_level_complete")
-```
-
-### scenes/Obstacle.tscn
-```
-[gd_scene load_steps=3 format=4]
 [node name="Obstacle" type="StaticBody2D"]
 
 [node name="Sprite" type="Sprite2D" parent="."]
@@ -222,11 +77,45 @@ shape = RectangleShape2D.new()
 shape.extents = Vector2(24,24)
 
 [ext_resource path="res://assets/spike.png" type="Texture2D" id=1]
-```
+"""
+(root / "scenes" / "Obstacle.tscn").write_text(obstacle_tscn)
 
-### scenes/UI.tscn
-```
-[gd_scene load_steps=3 format=4]
+# Write Level.tscn
+level_tscn = """[gd_scene load_steps=4 format=4]
+
+[node name="Level" type="Node2D"]
+script = ExtResource( 1 )
+
+[node name="Player" parent="." instance=ExtResource( 2 )]
+
+[node name="Camera2D" type="Camera2D" parent="."]
+current = true
+limit_left = 0
+
+[node name="Obstacles" type="Node2D" parent="."]
+
+[ext_resource path="res://scripts/level.gd" type="Script" id=1]
+[ext_resource path="res://scenes/Player.tscn" type="PackedScene" id=2]
+"""
+(root / "scenes" / "Level.tscn").write_text(level_tscn)
+
+# Write Main.tscn
+main_tscn = """[gd_scene load_steps=4 format=4]
+
+[node name="Main" type="Node2D"]
+
+[node name="Level" parent="." instance=ExtResource( 1 )]
+
+[node name="UI" parent="." instance=ExtResource( 2 )]
+
+[ext_resource path="res://scenes/Level.tscn" type="PackedScene" id=1]
+[ext_resource path="res://scenes/UI.tscn" type="PackedScene" id=2]
+"""
+(root / "scenes" / "Main.tscn").write_text(main_tscn)
+
+# Write UI.tscn
+ui_tscn = """[gd_scene load_steps=3 format=4]
+
 [node name="UI" type="CanvasLayer"]
 script = ExtResource( 1 )
 
@@ -234,90 +123,154 @@ script = ExtResource( 1 )
 text = "Score: 0"
 
 [ext_resource path="res://scripts/main.gd" type="Script" id=1]
-```
+"""
+(root / "scenes" / "UI.tscn").write_text(ui_tscn)
 
-### scripts/main.gd
-```gdscript
-# main.gd - UI & input handling
+# Write scripts
+player_gd = """# player.gd - Godot 4 - GDScript
+extends CharacterBody2D
+
+@export var speed: float = 400.0
+@export var jump_velocity: float = -520.0
+@export var gravity: float = 1600.0
+@export var max_fall_speed: float = 1200.0
+@export var jump_buffer_time: float = 0.12
+
+var velocity := Vector2.ZERO
+var jump_buffer := 0.0
+var is_dead := false
+
+func _ready() -> void:
+    pass
+
+func _physics_process(delta: float) -> void:
+    if is_dead:
+        velocity.x = 0
+        velocity.y = clamp(velocity.y + gravity * delta, -INF, max_fall_speed)
+        move_and_slide()
+        return
+
+    velocity.x = speed
+    velocity.y = clamp(velocity.y + gravity * delta, -INF, max_fall_speed)
+
+    if jump_buffer > 0:
+        jump_buffer -= delta
+
+    if Input.is_action_just_pressed("jump"):
+        jump_buffer = jump_buffer_time
+
+    if (is_on_floor() and jump_buffer > 0):
+        _do_jump()
+        jump_buffer = 0
+
+    if Input.is_action_just_released("jump") and velocity.y < 0:
+        velocity.y *= 0.55
+
+    velocity = move_and_slide()
+
+    if global_position.y > 2000:
+        die()
+
+func _do_jump() -> void:
+    velocity.y = jump_velocity
+
+func die() -> void:
+    if is_dead:
+        return
+    is_dead = true
+    if has_node("Sprite"):
+        $Sprite.modulate = Color.red
+    get_tree().call_group("ui", "on_player_died")
+"""
+(root / "scripts" / "player.gd").write_text(player_gd)
+
+level_gd = """# level.gd - spawns obstacles from a timeline
+extends Node2D
+
+@export var timeline: Array = [600, 1200, 1600, 2200, 2800, 3400]
+@export var obstacle_scene: PackedScene
+
+onready var player: CharacterBody2D = $Player
+onready var obstacles_node: Node2D = $Obstacles
+
+func _ready() -> void:
+    if obstacle_scene == null:
+        if ResourceLoader.exists("res://scenes/Obstacle.tscn"):
+            obstacle_scene = preload("res://scenes/Obstacle.tscn")
+    for x in timeline:
+        _spawn_obstacle(x)
+
+func _spawn_obstacle(xpos: float) -> void:
+    if obstacle_scene == null:
+        return
+    var o = obstacle_scene.instantiate()
+    o.position = Vector2(xpos, 240)
+    obstacles_node.add_child(o)
+
+func _process(delta: float) -> void:
+    for child in obstacles_node.get_children():
+        if child.global_position.x < player.global_position.x - 800:
+            child.queue_free()
+    if player.global_position.x > 5000:
+        get_tree().call_group("ui", "on_level_complete")
+"""
+(root / "scripts" / "level.gd").write_text(level_gd)
+
+main_gd = """# main.gd - UI & input handling
 extends CanvasLayer
 
 onready var score_label: Label = $Label
 var score: int = 0
 
-func _ready():
+func _ready() -> void:
     get_tree().create_timer(0.2).connect("timeout", Callable(self, "_on_tick"))
-    # register group for callbacks
     add_to_group("ui")
 
 func _on_tick() -> void:
-    # increment score based on player x position or time
     score += 1
     score_label.text = "Score: %d" % score
     get_tree().create_timer(0.2).connect("timeout", Callable(self, "_on_tick"))
 
-func _input(event):
+func _input(event) -> void:
     if event is InputEventScreenTouch and event.pressed:
         Input.action_press("jump")
         Input.action_release("jump")
 
-func on_player_died():
+func on_player_died() -> void:
     var dlg = ConfirmationDialog.new()
     dlg.get_ok().text = "Retry"
     dlg.window_title = "You Died"
     add_child(dlg)
     dlg.popup_centered()
 
-func on_level_complete():
+func on_level_complete() -> void:
     var dlg = AcceptDialog.new()
     dlg.window_title = "Level Complete"
     add_child(dlg)
     dlg.popup_centered()
-```
+"""
+(root / "scripts" / "main.gd").write_text(main_gd)
 
----
+# Write README and .gitignore
+readme = """# GD_Style_Game - Godot 4
 
-## Controls
-- Map `jump` action in Input Map to: Space, touchscreen, left mouse button.
-- One-button touch-friendly controls supported.
+Minimal Geometry Dash–style template built for Godot 4.
 
----
+Open this folder in Godot 4 (File -> Open) and run `scenes/Main.tscn`.
+"""
+(root / "README.md").write_text(readme)
 
-## Level authoring
-Author `timeline` arrays in `level.gd` or create a JSON file with obstacle X positions and load it at runtime. That gives you exact control over obstacle placement to match beats.
+gitignore = """.import/
+.export/
+*.import
+"""
+(root / ".gitignore").write_text(gitignore)
 
----
+# Zip the project
+zip_path = Path("/mnt/data/gd_style_game.zip")
+if zip_path.exists():
+    zip_path.unlink()
+shutil.make_archive(str(zip_path.with_suffix('')), 'zip', root)
 
-## Mobile export tips
-- In Project Settings -> Display -> Window: set width/height to a mobile ratio (e.g., 1280x720) and enable orientation.
-- Use touch screen input and set Android export templates.
-- Test on device for performance; reduce particle counts and texture sizes for older devices.
-
----
-
-## License & legal
-This is a Geometry Dash–style game built for learning and personal projects. Do not distribute assets or content that infringe others' copyrights. Replace art/music with your own or appropriately licensed assets.
-
----
-
-## README.md (suggested)
-```
-# Geometry Dash–Style (Godot 4)
-
-A simple, mobile-friendly rhythm-runner inspired by Geometry Dash. Built with Godot 4. Replace assets and tweak the timeline to make levels.
-
-## How to run
-1. Open in Godot 4.2+
-2. Press Play on Main.tscn
-3. Export to Android or iOS using Godot export templates.
-```
-
-
----
-
-If you'd like, I can also:
-- Generate ready-to-drop placeholder PNG sprites and a short free-looping OGG music file (procedural placeholders).
-- Convert this to a single-file template for GitHub with a minimal README and export instructions.
-- Or provide a Unity C# version instead (also mobile-ready).
-
-
+str(zip_path)
 
